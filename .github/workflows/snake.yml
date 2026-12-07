@@ -22,6 +22,119 @@ jobs:
             dist/github-snake.svg?color_snake=#2563eb&color_dots=#ebedf0,#c7d2fe,#93b4fd,#5b7cfa,#2563eb
             dist/github-snake-dark.svg?palette=github-dark&color_snake=#F4F6FB&color_dots=#11141F,#1E2952,#2F4596,#4663D1,#5B7CFA
 
+      - name: Replace progress bar with website portal
+        run: |
+          python3 - << 'EOF'
+          import glob, re
+
+          for path in glob.glob("dist/github-snake*.svg"):
+              with open(path, "r", encoding="utf-8") as f:
+                  txt = f.read()
+
+              is_dark = "dark" in path
+
+              m_vb = re.search(
+                  r'viewBox="(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)"',
+                  txt,
+              )
+              vx, vy, vw, vh = map(float, m_vb.groups()) if m_vb else (-16.0, -16.0, 880.0, 192.0)
+
+              cx = round(vx + vw / 2)
+              portal_y = round(vy + vh - 26)
+              rail_y = portal_y - 26
+              sx, sy = cx - 7, portal_y - 7
+
+              # Hide the default bottom progress bar
+              txt = txt.replace("<style>", "<style>.u{display:none!important}", 1)
+
+              # Shift keyframes into 6%..94% and route the snake from/to the portal
+              def remap_kf(match):
+                  name, body = match.group(1), match.group(2)
+                  m_s = re.match(r"^s(\d+)$", name)
+
+                  if not m_s:
+                      def shift_sel(sel_m):
+                          sel, props = sel_m.group(1), sel_m.group(2)
+                          def scale_p(pm):
+                              p = float(pm.group(1))
+                              return pm.group(0) if p <= 0.0 or p >= 100.0 else f"{6.0 + p * 0.88:.3f}%"
+                          return re.sub(r"(\d+(?:\.\d+)?)%", scale_p, sel) + "{" + props + "}"
+                      new_body = re.sub(r"([^{}]+?)\{([^{}]*)\}", shift_sel, body)
+                      return f"@keyframes {name}{{{new_body}}}"
+
+                  idx = int(m_s.group(1))
+                  d = min(idx * 0.3, 1.2)
+                  frames = re.findall(r"([^{}]+?)\{([^{}]*)\}", body)
+                  if not frames:
+                      return match.group(0)
+
+                  m_start = re.search(r"translate(?:3d)?\(\s*([^,\)]+)\s*,\s*([^,\)]+)", frames[0][1])
+                  m_end = re.search(r"translate(?:3d)?\(\s*([^,\)]+)\s*,\s*([^,\)]+)", frames[-1][1])
+                  if not (m_start and m_end):
+                      return match.group(0)
+
+                  x0, x1 = m_start.group(1).strip(), m_end.group(1).strip()
+
+                  remapped = []
+                  for i, (sel, props) in enumerate(frames):
+                      new_sel = re.sub(
+                          r"(\d+(?:\.\d+)?)%",
+                          lambda pm: f"{6.0 + float(pm.group(1)) * 0.88:.3f}%",
+                          sel,
+                      )
+                      if i == 0 or i == len(frames) - 1:
+                          props = props.rstrip(";") + ";opacity:1"
+                      remapped.append(f"{new_sel}{{{props}}}")
+
+                  entry = (
+                      f"0%{{transform:translate({sx}px,{sy}px);opacity:0}}"
+                      f"{0.2+d:.3f}%{{transform:translate({sx}px,{sy}px);opacity:0}}"
+                      f"{0.5+d:.3f}%{{transform:translate({sx}px,{sy}px);opacity:1}}"
+                      f"{1.8+d:.3f}%{{transform:translate({sx}px,{rail_y}px);opacity:1}}"
+                      f"{3.6+d:.3f}%{{transform:translate({x0},{rail_y}px);opacity:1}}"
+                  )
+                  exit_seq = (
+                      f"{95.2+d:.3f}%{{transform:translate({x1},{rail_y}px);opacity:1}}"
+                      f"{97.0+d:.3f}%{{transform:translate({sx}px,{rail_y}px);opacity:1}}"
+                      f"{98.4+d:.3f}%{{transform:translate({sx}px,{sy}px);opacity:1}}"
+                      f"{98.8+d:.3f}%{{transform:translate({sx}px,{sy}px);opacity:0}}"
+                      f"100%{{transform:translate({sx}px,{sy}px);opacity:0}}"
+                  )
+                  return f"@keyframes {name}{{{entry}{''.join(remapped)}{exit_seq}}}"
+
+              txt = re.sub(
+                  r"@keyframes\s+([a-zA-Z0-9_-]+)\s*\{((?:[^{}]|\{[^{}]*\})*)\}",
+                  remap_kf,
+                  txt,
+              )
+
+              # Draw the website pill on top so the snake emerges from behind it
+              if is_dark:
+                  pill_bg, pill_border, accent = "#11141F", "#2D3E78", "#5B7CFA"
+              else:
+                  pill_bg, pill_border, accent = "#F4F6FB", "#C7D2FE", "#2563EB"
+
+              pill_w, pill_h = 210, 28
+              pill_x, pill_y = cx - pill_w // 2, portal_y - pill_h // 2
+
+              portal_svg = (
+                  f'<g class="site-portal">'
+                  f'<rect x="{pill_x}" y="{pill_y}" width="{pill_w}" height="{pill_h}" rx="14" '
+                  f'fill="{pill_bg}" stroke="{pill_border}" stroke-width="1"/>'
+                  f'<circle cx="{pill_x + 18}" cy="{portal_y}" r="3" fill="{accent}"/>'
+                  f'<text x="{cx + 7}" y="{portal_y + 4}" text-anchor="middle" '
+                  f'font-family="SFMono-Regular,Consolas,Menlo,monospace" font-size="11.5" '
+                  f'font-weight="600" fill="{accent}" letter-spacing="0.4">'
+                  f'abhimehta.vercel.app ↗</text>'
+                  f'</g>'
+              )
+
+              txt = txt.replace("</svg>", portal_svg + "</svg>", 1)
+
+              with open(path, "w", encoding="utf-8") as f:
+                  f.write(txt)
+          EOF
+
       - uses: crazy-max/ghaction-github-pages@v4
         with:
           target_branch: output
