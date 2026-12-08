@@ -6,5 +6,5 @@
 <p align="center"><i>and I like to make games :)</i></p>
 
 <p align="center">
-  <img src="https://skillicons.dev/icons?i=unity,godot,robloxstudio,cs,cpp,py,git,blender,ps,ai&theme=dark" alt="Unity, Godot, Roblox Studio, C#, C++, Python, Git, Blender, Photoshop, Illustrator">
+  <img src="https://skillicons.dev/icons?i=unity,godot,robloxstudio,cs,cpp,py,git,blender&theme=dark" alt="Unity, Godot, Roblox Studio, C#, C++, Python, Git, Blender">
 </p>
